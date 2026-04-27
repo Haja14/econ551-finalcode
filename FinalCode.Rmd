@@ -1,0 +1,690 @@
+---
+title: "R Notebook"
+output: html_notebook
+---
+
+This is an [R Markdown](http://rmarkdown.rstudio.com) Notebook. When you execute code within the notebook, the results appear beneath the code. 
+
+Try executing this chunk by clicking the *Run* button within the chunk or by placing your cursor inside it and pressing *Cmd+Shift+Enter*. 
+
+```{r}
+install.packages(c("tidyverse", "fixest", "modelsummary", "readxl", "pandoc"))
+
+library(tidyverse)
+library(fixest)
+library(modelsummary)
+library(readxl)
+library(pandoc)
+```
+```{r}
+df_main <- read_excel(file.choose(), sheet = 1)
+```
+```{r}
+df_treatment <- read_excel(file.choose(), sheet = 2)
+```
+```{r}
+df_treatment <- df_treatment %>%
+  rename(
+    district  = 1,
+    treatment = 2
+  )
+```
+```{r}
+df <- df_main %>%
+  left_join(df_treatment, by = c("District Name" = "district"))
+
+cat("Rows before merge:", nrow(df_main), "\n")
+cat("Rows after merge:", nrow(df), "\n")
+cat("Missing treatment:", sum(is.na(df$treatment)), "\n")
+```
+```{r}
+df <- df %>%
+  rename(
+    year           = YEAR,
+    district       = `District Name`,
+    total_teachers = `TOTAL TEACHERS`,
+    attrition_rate = `LEA ATTRITION RATE`,
+    mobility       = MOBILITY,
+    recoupment     = RECOUPMENT
+  )
+```
+```{r}
+df <- df %>%
+  mutate(year = as.numeric(str_extract(as.character(year), "^\\d{4}")))
+```
+```{r}
+df <- df %>%
+  mutate(
+    total_teachers = as.numeric(total_teachers),
+    attrition_rate = as.numeric(attrition_rate),
+    mobility       = as.numeric(mobility),
+    recoupment     = as.numeric(recoupment),
+    treatment      = as.numeric(treatment)
+  )
+```
+```{r}
+df <- df %>%
+  filter(!is.na(attrition_rate), !is.na(treatment), !is.na(district))
+
+summary(df)
+```
+```{r}
+erp <- read_csv(file.choose())
+
+cat("ERP columns:\n")
+names(erp)
+```
+```{r}
+crosswalk <- tribble(
+  ~sedaadmin, ~district,
+  3700011, "Charlotte-Mecklenburg Schools",
+  3700012, "Wake County Schools",
+  3700016, "Guilford County Schools",
+  3700017, "Cumberland County Schools",
+  3700021, "Winston Salem/Forsyth County Schools",
+  3700022, "Durham Public Schools",
+  3700023, "Gaston County Schools",
+  3700025, "Onslow County Schools",
+  3700027, "Cabarrus County Schools",
+  3700029, "Johnston County Schools",
+  3700030, "Union County Public Schools",
+  3700031, "Buncombe County Schools",
+  3700033, "New Hanover County Schools",
+  3700034, "Brunswick County Schools",
+  3700035, "Nash-Rocky Mount Schools",
+  3700038, "Rowan-Salisbury Schools",
+  3700040, "Pitt County Schools",
+  3700041, "Harnett County Schools",
+  3700043, "Alamance-Burlington Schools",
+  3700045, "Iredell-Statesville Schools",
+  3700046, "Randolph County School System",
+  3700049, "Catawba County Schools",
+  3700050, "Moore County Schools",
+  3700053, "Public Schools of Robeson County",
+  3700054, "Rockingham County Schools",
+  3700055, "Cleveland County Schools",
+  3700062, "Wilson County Schools",
+  3700064, "Davidson County Schools",
+  3700068, "Wayne County Public Schools",
+  3700069, "Burke County Schools",
+  3700070, "Rutherford County Schools",
+  3700074, "Lincoln County Schools",
+  3700077, "Craven County Schools",
+  3700078, "Sampson County Schools",
+  3700081, "Caldwell County Schools",
+  3700083, "Lenoir County Public Schools",
+  3700084, "Watauga County Schools",
+  3700085, "Surry County Schools",
+  3700086, "Lee County Schools",
+  3700089, "Duplin County Schools",
+  3700090, "Wilkes County Schools",
+  3700091, "Columbus County Schools",
+  3700093, "Franklin County Schools",
+  3700096, "Chatham County Schools",
+  3700097, "Person County Schools",
+  3700098, "Pender County Schools",
+  3700099, "Hoke County Schools",
+  3700101, "Scotland County Schools",
+  3700102, "Stanly County Schools",
+  3700103, "Haywood County Schools",
+  3700104, "Henderson County Schools",
+  3700105, "Jackson County Public Schools",
+  3700106, "Macon County Schools",
+  3700107, "Carteret County Public Schools",
+  3700108, "Granville County Schools",
+  3700109, "Vance County Schools",
+  3700110, "Edgecombe County Public Schools",
+  3700111, "Halifax County Schools",
+  3700112, "Northampton County Schools",
+  3700113, "Warren County Schools",
+  3700114, "Bertie County Schools",
+  3700115, "Hertford County Schools",
+  3700116, "Martin County Schools",
+  3700117, "Washington County Schools",
+  3700118, "Beaufort County Schools",
+  3700119, "Pamlico County Schools",
+  3700120, "Gates County Schools",
+  3700123, "Perquimans County Schools",
+  3700126, "Elizabeth City-Pasquotank Public Schools",
+  3700127, "Camden County Schools",
+  3700129, "Curituck County Schools",
+  3700130, "Dare County Schools",
+  3700131, "Tyrrell County Schools",
+  3700132, "Hyde County Schools",
+  3700133, "Jones County Schools",
+  3700135, "Greene County Schools",
+  3700137, "Anson County Schools",
+  3700138, "Montgomery County Schools",
+  3700139, "Richmond County Schools",
+  3700140, "Caswell County Schools",
+  3700141, "Stokes County Schools",
+  3700142, "Yadkin County Schools",
+  3700143, "Davie County Schools",
+  3700144, "Alexander County Schools",
+  3700145, "Alleghany County Schools",
+  3700175, "Ashe County Schools",
+  3700180, "Avery County Schools",
+  3700210, "Mitchell County Schools",
+  3700240, "Yancey County Schools",
+  3700270, "Madison County Schools",
+  3700300, "McDowell County Schools",
+  3700314, "Cherokee County Schools",
+  3700315, "Clay County Schools",
+  3700316, "Graham County Schools",
+  3700317, "Swain County Schools",
+  3700318, "Transylvania County Schools",
+  3700319, "Polk County Schools",
+  3700450, "Asheville City Schools",
+  3700480, "Kannapolis City Schools",
+  3700530, "Hickory City Schools",
+  3700580, "Newton Conover City Schools",
+  3700630, "Lexington City Schools",
+  3700660, "Thomasville City Schools",
+  3700690, "Mount Airy City Schools",
+  3700720, "Elkin City Schools",
+  3700750, "Clinton City Schools",
+  3700780, "Roanoke Rapids City Schools",
+  3700840, "Weldon City Schools",
+  3700870, "Whiteville City Schools",
+  3700900, "Edenton-Chowan Schools",
+  3700930, "Chapel Hill-Carrboro City Schools",
+  3700960, "Mooresville Graded School District"
+)
+
+cat("Crosswalk districts built:", nrow(crosswalk), "\n")
+```
+```{r}
+erp_nc <- erp %>%
+  filter(fips == 37,
+         year >= 2019 & year <= 2024) %>%
+  select(sedaadmin, year, perfrl, perblk, perhsp,
+         perwht, povertyall, urban, suburb, town, rural)
+
+cat("ERP NC rows (2019-2024):", nrow(erp_nc), "\n")
+```
+```{r}
+erp_named <- erp_nc %>%
+  left_join(crosswalk, by = "sedaadmin") %>%
+  filter(!is.na(district))
+
+cat("ERP rows with matched names:", nrow(erp_named), "\n")
+cat("Distinct matched districts:", n_distinct(erp_named$district), "\n")
+
+
+matched   <- unique(erp_named$district)
+unmatched <- setdiff(unique(df$district), matched)
+cat("\nNC DPI districts NOT matched to SEDA:\n")
+print(unmatched)
+```
+```{r}
+df_merged <- df %>%
+  left_join(
+    erp_named %>% select(district, year, perfrl, perblk,
+                          perhsp, perwht, povertyall,
+                          urban, suburb, town, rural),
+    by = c("district", "year")
+  )
+
+cat("\nRows before merge:", nrow(df), "\n")
+cat("Rows after merge:", nrow(df_merged), "\n")
+cat("Missing perfrl (expected for pre-2019):",
+    sum(is.na(df_merged$perfrl)), "\n")
+cat("Matched rows:", sum(!is.na(df_merged$perfrl)), "\n")
+```
+```{r}
+seda_avg <- df_merged %>%
+  filter(!is.na(perfrl)) %>%
+  group_by(district) %>%
+  summarise(
+    perfrl_avg  = mean(perfrl, na.rm = TRUE),
+    poverty_avg = mean(povertyall, na.rm = TRUE),
+    urban_avg   = mean(urban, na.rm = TRUE),
+    rural_avg   = mean(rural, na.rm = TRUE),
+    perblk_avg  = mean(perblk, na.rm = TRUE),
+    perhsp_avg  = mean(perhsp, na.rm = TRUE)
+  )
+
+cat("Districts with SEDA averages:", nrow(seda_avg), "\n")
+
+df_seda <- df_merged %>%
+  left_join(seda_avg, by = "district")
+
+cat("Rows with SEDA averages:", sum(!is.na(df_seda$perfrl_avg)), "\n")
+```
+```{r}
+df_seda <- df_seda %>%
+  mutate(
+    post2021 = ifelse(year >= 2021, 1, 0),
+    did      = treatment * post2021
+  )
+
+# Use MEAN per professor feedback
+mean_perfrl   <- mean(df_seda$perfrl_avg, na.rm = TRUE)
+mean_teachers <- mean(df_seda$total_teachers, na.rm = TRUE)
+
+cat("\nMean FRL % (income proxy cutoff):", round(mean_perfrl, 3), "\n")
+cat("Mean total teachers (size cutoff):", round(mean_teachers, 1), "\n")
+
+df_seda <- df_seda %>%
+  mutate(
+    # High FRL = high disadvantage = low income
+    # PROPER income proxy from SEDA — replaces recoupment
+    high_frl       = ifelse(perfrl_avg > mean_perfrl, 1, 0),
+    low_frl        = ifelse(perfrl_avg <= mean_perfrl, 1, 0),
+    large_district = ifelse(total_teachers > mean_teachers, 1, 0),
+    small_district = ifelse(total_teachers <= mean_teachers, 1, 0)
+  )
+
+cat("\nHigh FRL (low income) districts:\n")
+table(df_seda$high_frl)
+
+cat("\nLarge vs small districts:\n")
+table(df_seda$large_district)
+```
+```{r}
+treatment_comparison <- df_seda %>%
+  group_by(treatment) %>%
+  summarise(
+    mean_attrition  = round(mean(attrition_rate, na.rm = TRUE), 3),
+    mean_mobility   = round(mean(mobility, na.rm = TRUE), 3),
+    mean_recoupment = round(mean(recoupment, na.rm = TRUE), 3),
+    mean_frl        = round(mean(perfrl_avg, na.rm = TRUE), 3),
+    mean_poverty    = round(mean(poverty_avg, na.rm = TRUE), 3),
+    pct_urban       = round(mean(urban_avg, na.rm = TRUE), 3),
+    pct_rural       = round(mean(rural_avg, na.rm = TRUE), 3),
+    n_obs           = n(),
+    n_districts     = n_distinct(district)
+  )
+
+print(treatment_comparison)
+write.csv(treatment_comparison,
+          "treatment_comparison_seda.csv",
+          row.names = FALSE)
+cat("✓ Treatment comparison saved\n")
+```
+```{r}
+df_stats <- df_seda %>%
+  select(attrition_rate, mobility, perfrl_avg,
+         poverty_avg, recoupment, treatment)
+
+datasummary_skim(df_stats,
+                 title = "Table 1: Summary Statistics",
+                 output = "summary_stats_seda.docx")
+cat("✓ Summary stats saved\n")
+```
+```{r}
+df_seda %>%
+  group_by(year, treatment) %>%
+  summarise(avg_attrition = mean(attrition_rate, na.rm = TRUE),
+            .groups = "drop") %>%
+  mutate(Group = ifelse(treatment == 1,
+                        "Treated (Bonus Eligible)",
+                        "Control (Not Eligible)")) %>%
+  ggplot(aes(x = year, y = avg_attrition, color = Group)) +
+  geom_line(linewidth = 1.2) +
+  geom_point(size = 3) +
+  geom_vline(xintercept = 2021, linetype = "dashed", color = "black") +
+  annotate("text", x = 2021.1, y = 0.22,
+           label = "Bonus Policy Starts",
+           hjust = 0, size = 3.5) +
+  scale_color_manual(values = c(
+    "Treated (Bonus Eligible)" = "red",
+    "Control (Not Eligible)"   = "darkgreen")) +
+  scale_x_continuous(breaks = seq(2015, 2025, 1)) +
+  coord_cartesian(ylim = c(0, 0.25)) +
+  labs(
+    title = "Teacher Attrition Rate by Treatment Group (2015-2021)",
+    subtitle = "Red = Treated | Green = Control | Dashed = Policy Start",
+    x = "Year",
+    y = "Average Attrition Rate (%)",
+    color = "Group",
+    caption = paste(
+      "Note: Attrition = teachers who left the district entirely.",
+      "2019 spike reflects COVID first year departures.")
+  ) +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+
+ggsave("attrition_by_treatment.png", width = 9, height = 5)
+cat("✓ Attrition plot saved\n")
+```
+```{r}
+df_seda %>%
+  group_by(year, treatment) %>%
+  summarise(avg_mobility = mean(mobility, na.rm = TRUE),
+            .groups = "drop") %>%
+  mutate(Group = ifelse(treatment == 1,
+                        "Treated (Bonus Eligible)",
+                        "Control (Not Eligible)")) %>%
+  ggplot(aes(x = year, y = avg_mobility, color = Group)) +
+  geom_line(linewidth = 1.2) +
+  geom_point(size = 3) +
+  geom_vline(xintercept = 2021, linetype = "dashed", color = "black") +
+  annotate("text", x = 2021.1,
+           y = max(df_seda$mobility, na.rm = TRUE) * 0.85,
+           label = "Bonus Policy Starts",
+           hjust = 0, size = 3.5) +
+  scale_color_manual(values = c(
+    "Treated (Bonus Eligible)" = "red",
+    "Control (Not Eligible)"   = "darkgreen")) +
+  scale_x_continuous(breaks = seq(2015, 2025, 1)) +
+  labs(
+    title = "Teacher Mobility Rate by Treatment Group (2015-2021)",
+    subtitle = "Red = Treated | Green = Control | Dashed = Policy Start",
+    x = "Year",
+    y = "Average Mobility Rate (%)",
+    color = "Group",
+    caption = paste(
+      "Note: Mobility = teachers moving between NC districts",
+      "including within-county movement.")
+  ) +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+
+ggsave("mobility_by_treatment.png", width = 9, height = 5)
+cat("✓ Mobility plot saved\n")
+```
+```{r}
+df_seda %>%
+  filter(!is.na(perfrl_avg)) %>%
+  group_by(treatment) %>%
+  summarise(avg_frl = mean(perfrl_avg, na.rm = TRUE),
+            .groups = "drop") %>%
+  mutate(Group = ifelse(treatment == 1,
+                        "Treated (Bonus Eligible)",
+                        "Control (Not Eligible)")) %>%
+  ggplot(aes(x = Group, y = avg_frl, fill = Group)) +
+  geom_col(width = 0.5) +
+  scale_fill_manual(values = c(
+    "Treated (Bonus Eligible)" = "red",
+    "Control (Not Eligible)"   = "darkgreen")) +
+  labs(
+    title = "Average Free/Reduced Lunch % by Treatment Group",
+    subtitle = "Higher % = lower income district | Source: Stanford SEDA ERP 2019-2024",
+    x = "",
+    y = "Average % Free/Reduced Lunch",
+    fill = "Group",
+    caption = "Source: Stanford SEDA seda_cov_admindist_annual_2024_3"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+ggsave("perfrl_by_treatment.png", width = 7, height = 5)
+cat("✓ FRL plot saved\n")
+```
+```{r}
+df_seda %>%
+  ggplot(aes(x = total_teachers)) +
+  geom_histogram(bins = 30, fill = "steelblue", color = "white") +
+  geom_vline(xintercept = mean_teachers,
+             linetype = "dashed", color = "red", linewidth = 1) +
+  annotate("text",
+           x = mean_teachers + 100, y = 100,
+           label = paste("Mean =", round(mean_teachers, 0)),
+           hjust = 0, color = "red") +
+  labs(
+    title = "Distribution of Total Teachers Across NC Districts",
+    subtitle = "Red dashed line = mean used to split large vs small districts",
+    x = "Total Teachers",
+    y = "Count",
+    caption = "Note: Right-skewed distribution. Mean used as cutoff per professor feedback."
+  ) +
+  theme_minimal()
+
+ggsave("teacher_distribution.png", width = 9, height = 5)
+cat("✓ Teacher distribution plot saved\n")
+```
+```{r}
+df_seda %>%
+  filter(!is.na(perfrl_avg)) %>%
+  ggplot(aes(x = perfrl_avg)) +
+  geom_histogram(bins = 30, fill = "darkorange", color = "white") +
+  geom_vline(xintercept = mean_perfrl,
+             linetype = "dashed", color = "red", linewidth = 1) +
+  annotate("text",
+           x = mean_perfrl + 0.02, y = 15,
+           label = paste("Mean =", round(mean_perfrl, 3)),
+           hjust = 0, color = "red") +
+  labs(
+    title = "Distribution of Free/Reduced Lunch % Across NC Districts",
+    subtitle = "Higher % = lower income | Source: Stanford SEDA ERP 2019-2024",
+    x = "Free/Reduced Lunch % (district average)",
+    y = "Count",
+    caption = "Red line = mean cutoff for high vs low income split."
+  ) +
+  theme_minimal()
+
+ggsave("frl_distribution.png", width = 9, height = 5)
+cat("✓ FRL distribution plot saved\n")
+```
+```{r}
+# Model A: No fixed effects — robustness baseline
+modelA <- feols(attrition_rate ~ treatment + post2021 + did,
+                data = df_seda,
+                cluster = ~district)
+
+# Model 1: DiD with district + year FE only
+model1 <- feols(attrition_rate ~ did | district + year,
+                data = df_seda,
+                cluster = ~district)
+
+# Model 2: DiD with FE + recoupment
+# Kept as comparison to SEDA model
+model2 <- feols(attrition_rate ~ did + recoupment | district + year,
+                data = df_seda,
+                cluster = ~district)
+
+# Model 3: DiD with FE + SEDA averaged covariates
+# Free/reduced lunch %, poverty rate, urban/rural
+# total_teachers EXCLUDED per professor feedback
+model3 <- feols(attrition_rate ~ did + perfrl_avg + poverty_avg +
+                  urban_avg + rural_avg | district + year,
+                data = df_seda,
+                cluster = ~district)
+
+summary(modelA)
+summary(model1)
+summary(model2)
+summary(model3)
+```
+```{r}
+mob1 <- feols(mobility ~ did | district + year,
+              data = df_seda,
+              cluster = ~district)
+
+mob2 <- feols(mobility ~ did + perfrl_avg + poverty_avg +
+                urban_avg + rural_avg | district + year,
+              data = df_seda,
+              cluster = ~district)
+
+summary(mob1)
+summary(mob2)
+```
+```{r}
+df_pre <- df_seda %>% filter(post2021 == 0)
+
+# Method 1: Year indicators interacted with treatment
+model_pre <- feols(
+  attrition_rate ~ treatment * factor(year) | district,
+  data = df_pre,
+  cluster = ~district)
+
+# Method 2: Continuous year trend interacted with treatment
+model_pre_continuous <- feols(
+  attrition_rate ~ treatment * year | district,
+  data = df_pre,
+  cluster = ~district)
+
+summary(model_pre)
+summary(model_pre_continuous)
+
+cat("\nParallel Trends Interpretation:\n")
+cat("treatment:year NOT significant → parallel trends holds \n")
+cat("treatment:year IS significant → parallel trends violated ️\n")
+```
+```{r}
+model_high_frl <- feols(attrition_rate ~ did | district + year,
+                         data = df_seda %>% filter(high_frl == 1),
+                         cluster = ~district)
+
+model_low_frl <- feols(attrition_rate ~ did | district + year,
+                        data = df_seda %>% filter(low_frl == 1),
+                        cluster = ~district)
+
+# By district size
+model_large <- feols(attrition_rate ~ did | district + year,
+                     data = df_seda %>% filter(large_district == 1),
+                     cluster = ~district)
+
+model_small <- feols(attrition_rate ~ did | district + year,
+                     data = df_seda %>% filter(small_district == 1),
+                     cluster = ~district)
+
+summary(model_high_frl)
+summary(model_low_frl)
+summary(model_large)
+summary(model_small)
+```
+```{r}
+modelsummary(
+  list(
+    "No Fixed Effects"     = modelA,
+    "District + Year FE"   = model1,
+    "FE + Recoupment"      = model2,
+    "FE + SEDA Covariates" = model3
+  ),
+  stars = TRUE,
+  title = "Table 2: Impact of COVID-19 Signing Bonuses on Teacher Attrition",
+  notes = list(
+    "Standard errors clustered at district level in parentheses.",
+    "Treatment = 1 if district eligible for COVID-19 signing bonus.",
+    "Did = Treatment x Post2021 — key DiD estimate.",
+    "SEDA covariates averaged across 2019-2024 per district.",
+    "Covariates: free/reduced lunch %, poverty rate, urban/rural locale.",
+    "Source: Stanford SEDA seda_cov_admindist_annual_2024_3 (ERP 2019-2024).",
+    "Total teachers excluded — in denominator of attrition outcome.",
+    "* p<0.10, ** p<0.05, *** p<0.01"
+  ),
+  gof_map = c("nobs", "r.squared"),
+  output = "main_results_seda.docx"
+)
+cat("✓ Main results saved\n")
+```
+```{r}
+modelsummary(
+  list(
+    "Mobility (No Controls)"     = mob1,
+    "Mobility (SEDA Covariates)" = mob2
+  ),
+  stars = TRUE,
+  title = "Table 3: Impact of Signing Bonuses on Teacher Mobility",
+  notes = list(
+    "Standard errors clustered at district level in parentheses.",
+    "Mobility = share of teachers moving between NC districts.",
+    "Includes within-county movement.",
+    "SEDA covariates averaged across 2019-2024 per district.",
+    "* p<0.10, ** p<0.05, *** p<0.01"
+  ),
+  gof_map = c("nobs", "r.squared"),
+  output = "mobility_seda.docx"
+)
+cat("✓ Mobility results saved\n")
+```
+```{r}
+modelsummary(
+  list(
+    "High FRL (Low Income)"  = model_high_frl,
+    "Low FRL (High Income)"  = model_low_frl,
+    "Large Districts"        = model_large,
+    "Small Districts"        = model_small
+  ),
+  stars = TRUE,
+  title = "Table 4: Heterogeneity in Effects by District Income and Size",
+  notes = list(
+    "Standard errors clustered at district level in parentheses.",
+    "High FRL = above mean free/reduced lunch % from SEDA (low income proxy).",
+    "Low FRL = below mean free/reduced lunch % from SEDA (high income proxy).",
+    "FRL averaged across 2019-2024 per district from Stanford SEDA ERP.",
+    "Large = above mean teacher count. Small = below mean.",
+    "* p<0.10, ** p<0.05, *** p<0.01"
+  ),
+  gof_map = c("nobs", "r.squared"),
+  output = "heterogeneity_seda.docx"
+)
+cat("✓ Heterogeneity saved\n")
+```
+```{r}
+cat("\nAll files saved to:", getwd(), "\n")
+cat("\nFiles produced:\n")
+cat("- treatment_comparison_seda.csv\n")
+cat("- summary_stats_seda.docx\n")
+cat("- attrition_by_treatment.png\n")
+cat("- mobility_by_treatment.png\n")
+cat("- perfrl_by_treatment.png\n")
+cat("- teacher_distribution.png\n")
+cat("- frl_distribution.png\n")
+cat("- main_results_seda.docx\n")
+cat("- mobility_seda.docx\n")
+cat("- heterogeneity_seda.docx\n")
+```
+```{r}
+install.packages("modelsummary")  
+library(modelsummary)
+
+# MAIN DIFF-IN-DIFF TABLE
+modelsummary(
+  list(
+    "No FE" = modelA,
+    "District + Year FE" = model1,
+    "FE + Recoupment" = model2,
+    "FE + SEDA Controls" = model3
+  ),
+  stars = TRUE,
+  gof_map = c("nobs", "r.squared"),
+  title = "Table A1: Main Difference-in-Differences Results",
+  output = "main_results.docx"
+)
+
+# MOBILITY TABLE
+modelsummary(
+  list(
+    "Mobility (No Controls)" = mob1,
+    "Mobility (SEDA Controls)" = mob2
+  ),
+  stars = TRUE,
+  title = "Table A2: Teacher Mobility Effects",
+  output = "mobility_results.docx"
+)
+
+# PARALLEL TRENDS TABLE
+modelsummary(
+  list(
+    "Pre-trends (Year FE interaction)" = model_pre,
+    "Pre-trends (Linear trend interaction)" = model_pre_continuous
+  ),
+  stars = TRUE,
+  title = "Table A3: Parallel Trends Tests",
+  output = "parallel_trends.docx"
+)
+
+# HETEROGENEITY TABLE
+modelsummary(
+  list(
+    "High FRL Districts" = model_high_frl,
+    "Low FRL Districts" = model_low_frl,
+    "Large Districts" = model_large,
+    "Small Districts" = model_small
+  ),
+  stars = TRUE,
+  title = "Table A4: Heterogeneity Analysis",
+  output = "heterogeneity_results.docx"
+)
+```
+
+
+Add a new chunk by clicking the *Insert Chunk* button on the toolbar or by pressing *Cmd+Option+I*.
+
+When you save the notebook, an HTML file containing the code and output will be saved alongside it (click the *Preview* button or press *Cmd+Shift+K* to preview the HTML file). 
+
+The preview shows you a rendered HTML copy of the contents of the editor. Consequently, unlike *Knit*, *Preview* does not run any R code chunks. Instead, the output of the chunk when it was last run in the editor is displayed.
+
